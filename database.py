@@ -786,6 +786,7 @@ def get_ringkasan_kpi() -> Dict[str, Any]:
             """, (today_str,))
             lewat = _rows_to_list(c.fetchall())
 
+            tgl_7_hari = (today_obj + timedelta(days=7)).isoformat()
             c.execute(f"""
                 SELECT id, nama_peminjam, kontak, kategori,
                        jumlah_pokok, jumlah_terbayar,
@@ -794,16 +795,24 @@ def get_ringkasan_kpi() -> Dict[str, Any]:
                 FROM transaksi_pinjaman
                 WHERE status IN ('Belum Lunas', 'Cicilan')
                   AND tanggal_jatuh_tempo >= ?
-                  AND tanggal_jatuh_tempo <= date(?, '+7 days')
+                  AND tanggal_jatuh_tempo <= ?
                 ORDER BY tanggal_jatuh_tempo ASC;
-            """, (today_str, today_str))
+            """, (today_str, tgl_7_hari))
             mendekati_raw = _rows_to_list(c.fetchall())
 
     # Hitung hitungan mundur hari untuk transaksi yang mendekati tempo
     mendekati = []
     for item in mendekati_raw:
         try:
-            tgl = datetime.strptime(str(item["tanggal_jatuh_tempo"])[:10], "%Y-%m-%d").date()
+            val = item.get("tanggal_jatuh_tempo")
+            if isinstance(val, datetime):
+                tgl = val.date()
+            elif isinstance(val, date):
+                tgl = val
+            elif val:
+                tgl = datetime.strptime(str(val)[:10], "%Y-%m-%d").date()
+            else:
+                tgl = today_obj
             item["sisa_hari"] = (tgl - today_obj).days
         except Exception:
             item["sisa_hari"] = 0

@@ -1,10 +1,7 @@
 
-\
-
-
 """
 Aplikasi Pencatatan Dana Pinjam (Hutang / Piutang Pribadi)
-Dibangun menggunakan Python, Streamlit, SQLite3, Pandas, dan Plotly.
+Dibangun menggunakan Python, Streamlit, PostgreSQL / SQLite3, Pandas, dan Plotly.
 """
 
 import streamlit as st
@@ -12,6 +9,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, date, timedelta
+from typing import Optional
 import io
 import urllib.parse
 import socket
@@ -174,24 +172,48 @@ def format_rupiah(nominal) -> str:
     return f"Rp {int(round(float(nominal))):,}".replace(",", ".")
 
 
-def format_tanggal_indo(tgl_str) -> str:
-    """Mengubah format YYYY-MM-DD menjadi format tanggal Indonesia yang ramah dibaca."""
-    if tgl_str is None:
+def to_date(val) -> Optional[date]:
+    """Mengonversi nilai tanggal apa pun (str, date, datetime, pd.Timestamp) ke date object secara aman."""
+    if val is None:
+        return None
+    try:
+        if pd.isna(val):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    try:
+        return datetime.strptime(str(val)[:10], "%Y-%m-%d").date()
+    except Exception:
+        try:
+            ts = pd.to_datetime(val)
+            return ts.date() if hasattr(ts, "date") else None
+        except Exception:
+            return None
+
+
+def format_tanggal_indo(tgl_val) -> str:
+    """Mengubah format YYYY-MM-DD atau date/datetime/Timestamp menjadi format tanggal Indonesia yang ramah dibaca."""
+    if tgl_val is None:
         return "-"
     try:
-        if pd.isna(tgl_str):
+        if pd.isna(tgl_val):
             return "-"
     except (TypeError, ValueError):
         pass
-    try:
-        dt = datetime.strptime(str(tgl_str)[:10], "%Y-%m-%d")
-        bulan_indo = [
-            "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-            "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
-        ]
-        return f"{dt.day} {bulan_indo[dt.month]} {dt.year}"
-    except Exception:
-        return str(tgl_str)
+
+    dt = to_date(tgl_val)
+    if dt is None:
+        return str(tgl_val)
+
+    bulan_indo = [
+        "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+        "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    ]
+    return f"{dt.day} {bulan_indo[dt.month]} {dt.year}"
 
 
 def buat_link_wa(nomor: str, nama: str, kategori: str, sisa: float, jatuh_tempo: str) -> str:
@@ -849,8 +871,10 @@ with tab_tabel:
                             format="%.0f",
                             help="Pokok baru tidak boleh lebih kecil dari dana yang sudah terbayar."
                         )
-                        e_pinjam = st.date_input("Tanggal Pinjam", value=datetime.strptime(edit_row["tanggal_pinjam"], "%Y-%m-%d").date())
-                        e_tempo = st.date_input("Tanggal Jatuh Tempo", value=datetime.strptime(edit_row["tanggal_jatuh_tempo"], "%Y-%m-%d").date())
+                        val_pinjam = to_date(edit_row.get("tanggal_pinjam")) or date.today()
+                        val_tempo = to_date(edit_row.get("tanggal_jatuh_tempo")) or date.today()
+                        e_pinjam = st.date_input("Tanggal Pinjam", value=val_pinjam)
+                        e_tempo = st.date_input("Tanggal Jatuh Tempo", value=val_tempo)
                         e_catatan = st.text_area("Catatan", value=edit_row["catatan"] or "")
                         
                         btn_update = st.form_submit_button("💾 Perbarui Transaksi", type="primary")
